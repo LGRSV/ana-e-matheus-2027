@@ -424,7 +424,7 @@
         <p class="vl-erro" id="vl-erro" role="alert" hidden></p>
       </div>
       <form class="form plano" id="cj-pagar" novalidate hidden>
-        <p>Preencha seus dados e escolha como pagar. Você será levado ao Mercado Pago para concluir com segurança.</p>
+        <p id="cj-pagar-intro">Preencha seus dados e escolha como pagar. Você será levado ao Mercado Pago para concluir com segurança.</p>
         <label class="campo"><span>Seu nome</span>
           <input name="nome" required minlength="2" maxlength="120" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
         <label class="campo"><span>E-mail <small>(opcional)</small></span>
@@ -1088,10 +1088,15 @@
       $("#cj-valor").textContent = v != null ? moeda(v) : "Valor livre";
       if (!cjPagar.hidden) {
         if (v != null) {
-          var pix = comTaxa(v, taxa("taxa_pix", 0.99)), cartao = comTaxa(v, taxa("taxa_cartao", 4.98));
+          /* 30/11 (pedido do João): com a chave Pix dos noivos, o Pix vai direto para eles, sem taxa;
+             só o cartão passa pelo Mercado Pago, com a taxa paga pelo convidado */
+          var direto = pixOk();
+          var pix = direto ? Number(v) : comTaxa(v, taxa("taxa_pix", 0.99)), cartao = comTaxa(v, taxa("taxa_cartao", 4.98));
           $("#cj-preco-pix").textContent = moeda(pix);
           $("#cj-preco-cartao").textContent = moeda(cartao);
-          $("#cj-taxa").textContent = "Você paga " + moeda(pix) + " no Pix ou " + moeda(cartao) + " no cartão; a taxa do Mercado Pago fica com o convidado e os noivos recebem a cota cheia de " + moeda(v) + ".";
+          $("#cj-taxa").textContent = direto
+            ? "No Pix você paga " + moeda(pix) + ", sem taxa, direto para os noivos. No cartão você paga " + moeda(cartao) + "; a taxa do Mercado Pago fica com o convidado e os noivos recebem a cota cheia."
+            : "Você paga " + moeda(pix) + " no Pix ou " + moeda(cartao) + " no cartão; a taxa do Mercado Pago fica com o convidado e os noivos recebem a cota cheia de " + moeda(v) + ".";
         } else {
           $("#cj-preco-pix").textContent = ""; $("#cj-preco-cartao").textContent = ""; $("#cj-taxa").textContent = "Escolha um valor válido para continuar.";
         }
@@ -1111,14 +1116,33 @@
       cabecalhoCota(c);
       cjPagar.reset(); aviso(cjPagar, "", "");
       cjPagar.hidden = false; cjManual.hidden = true;
+      $("#cj-pagar-intro").textContent = pixOk()
+        ? "Escolha como pagar. O Pix vai direto para os noivos, sem taxa; o cartão é pelo Mercado Pago, com segurança."
+        : "Preencha seus dados e escolha como pagar. Você será levado ao Mercado Pago para concluir com segurança.";
       vlPreparar(c); if (!livre(c)) renderValor();
       botoesPagar(true);
       if (jan.showModal) jan.showModal(); else jan.setAttribute("open", "");
+    }
+    /* Pix direto na chave dos noivos (sem Mercado Pago e sem taxa): troca para o QR com o valor escolhido */
+    function pixDireto() {
+      var c = cotaAtual, f = cjPagar.elements;
+      var nome = f.nome.value, mensagem = f.mensagem.value;
+      var r = Pix.payload(Object.assign({}, pixCfg, { valor: valorAtual() }));
+      if (r.erro) { aviso(cjPagar, "erro", ERRO); return; }
+      cjPagar.hidden = true; cjManual.hidden = false;
+      $("#cj-nome").textContent = r.nome;
+      cjForm.reset(); cjForm.hidden = false; aviso(cjForm, "", "");
+      Array.prototype.forEach.call(cjForm.querySelectorAll("input, textarea, button"), function (x) { x.disabled = false; });
+      if (cjForm.elements.nome) cjForm.elements.nome.value = nome;
+      if (cjForm.elements.mensagem) cjForm.elements.mensagem.value = mensagem;
+      $("#cj-qr").textContent = ""; $("#cj-copiar").disabled = false;
+      cotaAtual = c; renderValor();
     }
     function pagarOnline(metodo) {
       if (!cotaAtual) return;
       var f = cjPagar.elements;
       if (valorAtual() == null) { aviso(cjPagar, "erro", "Escolha um valor válido para presentear."); return; }
+      if (metodo === "pix" && pixOk()) { pixDireto(); return; }
       var nome = f.nome.value.trim().replace(/\s+/g, " ");
       var email = f.email.value.trim().toLowerCase();
       var mensagem = f.mensagem.value.trim().slice(0, 300);
