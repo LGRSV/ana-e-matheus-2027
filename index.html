@@ -287,8 +287,6 @@
     .capa .mono{display:none}
   }
   @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-  .aviso-emergencia{max-width:34rem;margin:0 auto;padding:1.2rem 1.4rem;border:1px solid currentColor;border-radius:12px;text-align:center}
-  .aviso-emergencia p{margin:.4rem 0}
 </style>
 </head>
 <body>
@@ -315,7 +313,7 @@
     <li id="menu-padrinhos" hidden><a href="#padrinhos">Padrinhos</a></li>
     <li><a href="#presentes">Lista de presentes</a></li>
     <li><a href="#confirmacao">Confirme sua presença</a></li>
-    <li hidden><a href="#recados">Recados</a></li>
+    <li><a href="#recados">Recados</a></li>
   </ul>
 </nav>
 
@@ -444,8 +442,7 @@
       <p class="recebedor">Recebedor: <strong id="cj-nome"></strong></p>
       <button type="button" class="btn cheio" id="cj-copiar">Copiar código Pix (copia e cola)</button>
       <p class="nota" id="cj-aviso" role="status" aria-live="polite"></p>
-      <p class="nota">Depois do Pix, se quiser, mande o comprovante e uma mensagem aos noivos pelo WhatsApp.</p>
-      <form class="form plano" id="cj-form" novalidate hidden>
+      <form class="form plano" id="cj-form" novalidate>
         <p>Quer que os noivos saibam que este presente é seu? Deixe seu nome (opcional).</p>
         <label class="campo"><span>Seu nome</span>
           <input name="nome" maxlength="120" autocomplete="name"></label>
@@ -474,11 +471,7 @@
           <div class="botoes"><a class="btn cheio" href="#presentes" id="rsvp-ir-presentes">Ver as cotas de presente</a></div>
         </div>
       </div>
-      <div class="aviso-emergencia">
-        <p><strong>Confirme sua presença direto com os noivos pelo WhatsApp.</strong></p>
-        <p>A confirmação pelo site está temporariamente fora do ar. Mande uma mensagem para a Ana Caroline ou o Matheus com o seu nome e quantas pessoas vão.</p>
-      </div>
-      <form class="form" id="rsvp" novalidate hidden>
+      <form class="form" id="rsvp" novalidate>
         <label class="campo"><span>Nome completo</span>
           <input name="nome" required minlength="2" maxlength="120" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
         <fieldset class="campo"><legend>Você irá ao evento?</legend>
@@ -506,7 +499,7 @@
     </div>
   </section>
 
-  <section id="recados" class="alt" aria-labelledby="t-recados" hidden>
+  <section id="recados" class="alt" aria-labelledby="t-recados">
     <div class="wrap centro">
       <svg class="orn" viewBox="0 0 120 22" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M0 11h40M80 11h40"/><circle cx="54" cy="11" r="7"/><circle cx="66" cy="11" r="7"/></svg>
       <h2 id="t-recados">Deixe seu recado</h2>
@@ -536,14 +529,36 @@
 <script>
   (function () {
     "use strict";
-    var SB = "https://gypllpiiggmklpkqapyz.supabase.co";
+    var SUPA = "https://gypllpiiggmklpkqapyz.supabase.co";
+    var SB = SUPA;
     var KEY = "sb_publishable_MMlGHXZ72ginONns81RTTA_hjozOzti";
     var FOTOS = SB + "/storage/v1/object/public/fotos/";
+
+    /* servidor do PC (06/12/2026): o Supabase ficou sem cota. O endereço do túnel do PC fica em servidor-pc.json
+       (ramo servidor-pc do repositório do site); se o PC não responder em 4 s, segue no Supabase como antes.
+       ?servidor=URL (só túnel trycloudflare ou 127.0.0.1) força um servidor, para teste. */
+    function casPrazo(url, ms) {
+      var c = window.AbortController ? new AbortController() : null;
+      var t = setTimeout(function () { if (c) c.abort(); }, ms);
+      return fetch(url, c ? { signal: c.signal, cache: "no-store" } : { cache: "no-store" }).then(function (r) {
+        clearTimeout(t); if (!r.ok) throw new Error("http " + r.status); return r.json();
+      }, function (e) { clearTimeout(t); throw e; });
+    }
+    function casUrlOk(u) { return typeof u === "string" && /^(https:\/\/[a-z0-9-]+\.trycloudflare\.com|http:\/\/(127\.0\.0\.1|localhost):\d{2,5})$/.test(u); }
+    function casDescobrir(padrao) {
+      var forcado = null; try { forcado = new URLSearchParams(location.search).get("servidor"); } catch (e) {}
+      var achar = casUrlOk(forcado) ? Promise.resolve(forcado)
+        : casPrazo("https://raw.githubusercontent.com/LGRSV/ana-e-matheus-2027/servidor-pc/servidor-pc.json?t=" + Math.floor(Date.now() / 60000), 4000).then(function (j) {
+            if (!casUrlOk(j && j.url)) throw new Error("sem url"); return j.url; });
+      return achar.then(function (u) {
+        return casPrazo(u + "/api/saude", 4000).then(function (s) {
+          if (!s || s.ok !== true || s.servico !== "casamento-servidor-pc") throw new Error("fora"); return u; });
+      }).catch(function () { return padrao; });
+    }
+    var PRONTO = casDescobrir(SUPA).then(function (u) { SB = u; FOTOS = SB + "/storage/v1/object/public/fotos/"; });
     var CHAVE = "am2027_presenca";
     var SITE_URL = "https://lgrsv.github.io/ana-e-matheus-2027/";
     var TZ = "America/Araguaina";
-    /* VERSAO DE EMERGENCIA (06/12/2026): Supabase fora do ar (cota). Dados embutidos, sem gravar nada. */
-    var EMERG = {"config":[{"chave":"rsvp","valor":{"max_adultos":10,"max_criancas":10}},{"chave":"pagamento","valor":{"online":false,"taxa_pix":0.99,"limite_ate":500,"taxa_cartao":4.98,"limite_padrao":3}},{"chave":"pix","valor":{"nome":"Matheus Alves da Silva","chave":"3d308e11-6146-4cb5-abcb-121df1cba7ce","cidade":"PALMAS","mensagem":"Presente Ana e Matheus"}},{"chave":"fotos","valor":{"capa":null,"local":null,"capa_ajuste":{"celular":{"x":50,"y":0,"zoom":1.2},"computador":{"x":50,"y":0,"zoom":1.3,"altura":100,"encaixe":"preencher"}}}},{"chave":"casal","valor":{"texto":null}},{"chave":"padrinhos","valor":{"nomes":[],"texto":null}},{"chave":"textos","valor":{"fecho":"Com carinho, Ana Caroline & Matheus","inicio":"Criamos este site para compartilhar com vocês todos os detalhes da organização do nosso casamento.\n\nEstamos muito felizes com a chegada desse momento tão especial e contamos com a presença de todos vocês para celebrar conosco o início dessa nova etapa de nossas vidas!\n\nAqui, vocês poderão confirmar sua presença, consultar nossa lista de presentes e encontrar todas as informações sobre o local do evento.\n\nA confirmação de presença é muito importante para nós. Por isso, contamos com a colaboração de vocês, acessando o menu “Confirme sua Presença” e preenchendo os dados solicitados.\n\nPara nos presentear, fiquem à vontade para escolher o item de sua preferência em nossa lista de presentes.\n\nSerá uma alegria compartilhar esse dia tão especial com vocês!","recepcao":"Convidamos você para nossa cerimônia do dia 07 de Janeiro de 2027, no mezanino Cabana do Lago em Palmas Tocantins.","presentes":"A sua presença é o mais importante para nós!\n\nMas, se desejar nos presentear e fazer parte desse momento de uma maneira especial, preparamos uma lista de presentes online.\n\nNo conforto da sua casa, você poderá escolher o presente de sua preferência ou contribuir com uma cota de algum dos itens disponíveis em nossa lista.\n\nO valor arrecadado será destinado à aquisição dos itens escolhidos e será de grande ajuda para nós nesta nova etapa de nossas vidas.\n\nAgradecemos de coração por todo carinho e por fazerem parte da nossa história!"}}],"presentes":[{"id":"9d3d8768-f67c-45a6-8da3-23dc15f2ca78","nome":"Lixeira grande tramontina 50 litros","valor":150,"descricao":"Cozinha organizada desde o começo.","limite":1,"pagos":1,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"f375a33a-39da-40db-bb3d-94edaf190263","nome":"Porta-retrato (1/2)","valor":150,"descricao":"Para guardar as memórias do casamento.","limite":null,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"a6079d32-2446-42c6-9558-52676205636d","nome":"Porta-retrato (2/2)","valor":150,"descricao":"Para guardar as memórias do casamento.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"43d07d4c-f022-49d3-bcc8-cbaa4963f1c0","nome":"Travesseiro Mmartan (1/2)","valor":150,"descricao":"Para o sono dos dois ficar perfeito.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"107dfada-0356-4041-b57f-9e13d1b8ec9e","nome":"Travesseiro Mmartan (2/2)","valor":150,"descricao":"Para o sono dos dois ficar perfeito.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"7e2af86f-1de7-45ed-996c-3e4335d2f7d2","nome":"Aspirador de mão automotivo","valor":170,"descricao":"Aspirador De Mão Portátil Automotivo Carro Sofá Compacto","limite":3,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"6da200c0-5fda-43f2-96ee-82fc260c0e4a","nome":"Frigideira grande cerâmica tramontina","valor":180,"descricao":"Para o café da manhã de domingo.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"9c321d54-891e-4994-b1e0-6034644e1a0a","nome":"Jogo de xícaras de porcelana","valor":200,"descricao":"Para o cafezinho com as visitas.","limite":1,"pagos":1,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"153c69e3-2ceb-468c-ad30-207f1f3f0aef","nome":"Jogo de frigideiras tramontina anti aderente","valor":200,"descricao":"Cozinha equipada desde o primeiro dia.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"a87787eb-3a30-40ca-9548-21ea7a5b7c77","nome":"Jogo de taças de vinho cristal","valor":200,"descricao":"Para os brindes a dois.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"3c1c545e-55ab-4a32-9465-5f88337e23e9","nome":"Jogo de taças de champanhe cristal","valor":200,"descricao":"Para estourar o champanhe nas comemorações.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"8380c07c-70c0-4576-ac2c-6637f72e8bba","nome":"Kit de toalhas de banho Karsten (1/3)","valor":250,"descricao":"Toalhas macias para o dia a dia dos dois.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"88d526d5-d3c0-436a-b076-49329387d0b4","nome":"Kit de toalhas de banho Karsten (2/3)","valor":250,"descricao":"Toalhas macias para o dia a dia dos dois.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"4e2eb1f9-f866-4821-b608-875a9c947ca5","nome":"Kit de toalhas de banho Karsten (3/3)","valor":250,"descricao":"Toalhas macias para o dia a dia dos dois.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"6650790f-6a51-4cda-9ca0-7a7f100d6a41","nome":"Ventilador vertical","valor":250,"descricao":"Um ventinho para as noites de calor.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"a076e45e-8226-4eee-a600-f1250ac0d45c","nome":"Fruteira alta de chão","valor":250,"descricao":"Para a mesa da casa nova sempre cheia.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"2919f10b-665b-4bd0-b4bd-ca9d736fe30b","nome":"Tábua de passar","valor":250,"descricao":"Roupa passadinha na casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"6f7a1c0d-8a4d-4e50-bc75-78f21378d815","nome":"Mesinha de centro","valor":300,"descricao":"Para deixar a sala com a cara dos dois.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"a3a536e8-6cfc-4438-8e04-a96a75f3a8a9","nome":"Mesinha de canto","valor":300,"descricao":"Um cantinho charmoso na sala.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"d60f7b87-63da-433a-9e93-0977f388555d","nome":"Panela de pressão Tramontina","valor":350,"descricao":"Para os primeiros almoços da casa nova.","limite":1,"pagos":1,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"1109505b-edc8-4d50-8771-6c4d82779377","nome":"Ferro a vapor","valor":400,"descricao":"Sugestão: Vaporizador de Roupas Vertical Série 3000 Philips Walita Preto - STE3170","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"4ce9c423-9311-4992-bf8f-a31ee4ce500b","nome":"Jogo de cama Super King First Class (1/3)","valor":400,"descricao":"Noites bem dormidas na casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"b207b77d-d88d-4ad7-ad10-3f8eec37c2de","nome":"Jogo de cama Super King First Class (2/3)","valor":400,"descricao":"Noites bem dormidas na casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"3fa25de3-6f23-4b81-9b91-2e3b38c8c18d","nome":"Jogo de cama Super King First Class (3/3)","valor":400,"descricao":"Noites bem dormidas na casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"41f39479-be00-4cf1-9e5d-e2e16ff3ad65","nome":"Cafeteira Dolce Gusto Genio","valor":400,"descricao":"O cafezinho de todo dia do casal.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"486f504a-3073-457b-8b03-34ad24bf4095","nome":"Cota do robô aspirador (1/4)","valor":500,"descricao":"Uma parte do robô que vai cuidar da casa.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"530537e1-141f-446c-bc7b-9fde24c56fda","nome":"Cota do robô aspirador (2/4)","valor":500,"descricao":"Uma parte do robô que vai cuidar da casa.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"3f7440a8-3f78-4de0-a2b1-7dd4bfb5c2b6","nome":"Cota do robô aspirador (3/4)","valor":500,"descricao":"Uma parte do robô que vai cuidar da casa.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"1629595f-59ad-4869-b59c-e7e4456bb912","nome":"Cota do robô aspirador (4/4)","valor":500,"descricao":"Uma parte do robô que vai cuidar da casa.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"b0d8d37e-b94a-4535-b44e-d78eb3519277","nome":"Air Fryer","valor":550,"descricao":"Sugestão: Fritadeira Air Fryer Forno Oven 12L, Mondial, 2000W - AFON-12L-BI","limite":3,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"42843d77-174d-4a18-b33d-b7546e444568","nome":"Climatizador de ar clin 16l pro br/pt ventisol","valor":600,"descricao":"Para os dias quentes ficarem mais leves.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"825a5f4a-750f-4b7e-af1e-e30fad8ff09c","nome":"Máquina de gelo","valor":600,"descricao":"Gelo garantido para receber os amigos.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"d6928143-7dd4-4629-9442-c92f6adc3705","nome":"Cota da geladeira (1/3)","valor":1000,"descricao":"Uma parte da geladeira da casa nova.","limite":1,"pagos":1,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"2751b228-7c1f-46a9-a19a-e9bd99c15312","nome":"Cota da geladeira (2/3)","valor":1000,"descricao":"Uma parte da geladeira da casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null},{"id":"1ef68664-a31a-45f3-8779-c612ec80b1e6","nome":"Cota da geladeira (3/3)","valor":1000,"descricao":"Uma parte da geladeira da casa nova.","limite":1,"pagos":0,"valor_livre":false,"valor_minimo":null,"imagem":null}]};
     var $ = function (s) { return document.querySelector(s); };
 
     /* data do casamento: o único lugar é o atributo data-evento do <html> */
@@ -649,17 +664,15 @@
 
     function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
     function ler(caminho) {
-      if (caminho.indexOf("config") === 0) return Promise.resolve(EMERG.config);
-      if (caminho.indexOf("presentes") === 0) return Promise.resolve(EMERG.presentes);
-      return Promise.resolve([]);
+      return PRONTO.then(function () { return fetch(SB + "/rest/v1/" + caminho, { headers: { apikey: KEY } }); })
+        .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); });
     }
     function inserir(tabela, dados) {
-      return Promise.reject(new Error("emergencia: sem servidor"));
-      return fetch(SB + "/rest/v1/" + tabela, {
+      return PRONTO.then(function () { return fetch(SB + "/rest/v1/" + tabela, {
         method: "POST",
         headers: { apikey: KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify(dados)
-      }).then(function (r) {
+      }); }).then(function (r) {
         if (!r.ok) throw new Error("http " + r.status);
       });
     }
@@ -730,10 +743,9 @@
     if (ja && ja.nome) {
       mostrarFeito(ja);
       document.getElementById("rsvp-feito-txt").textContent += " Quer enviar outra confirmação (por exemplo, de outra família)?";
-      feito.hidden = true; rsvp.hidden = true;
     }
     document.getElementById("rsvp-outra").addEventListener("click", function () {
-      feito.hidden = true; rsvp.hidden = true; rsvp.reset(); aviso(rsvp, "", ""); qtd.hidden = false;
+      feito.hidden = true; rsvp.hidden = false; rsvp.reset(); aviso(rsvp, "", ""); qtd.hidden = false;
       rsvp.elements.nome.focus();
     });
     rsvp.addEventListener("change", function (e) {
@@ -973,7 +985,7 @@
        enquanto a conta estiver só com credenciais de teste, o pagamento cai no ambiente de teste do Mercado Pago */
     var testePagamento = false;
     try { testePagamento = new URLSearchParams(location.search).get("teste_pagamento") === "1"; } catch (e) {}
-    function online() { return false; }
+    function online() { return testePagamento || !!(pagCfg && pagCfg.online === true); }
     function taxa(nome, padrao) { var t = Number(pagCfg && pagCfg[nome]); return isFinite(t) && t >= 0 && t < 50 ? t : padrao; }
     /* o convidado paga a taxa: valor / (1 - taxa%), arredondado para cima no centavo */
     function comTaxa(valor, t) { return Math.ceil(Number(valor) / (1 - t / 100) * 100 - 1e-6) / 100; }
@@ -1143,7 +1155,7 @@
       if (r.erro) { aviso(cjPagar, "erro", ERRO); return; }
       cjPagar.hidden = true; cjManual.hidden = false;
       $("#cj-nome").textContent = r.nome;
-      cjForm.reset(); cjForm.hidden = true; aviso(cjForm, "", "");
+      cjForm.reset(); cjForm.hidden = false; aviso(cjForm, "", "");
       Array.prototype.forEach.call(cjForm.querySelectorAll("input, textarea, button"), function (x) { x.disabled = false; });
       if (cjForm.elements.nome) cjForm.elements.nome.value = nome;
       if (cjForm.elements.mensagem) cjForm.elements.mensagem.value = mensagem;
@@ -1189,7 +1201,7 @@
         body: JSON.stringify(corpo)
       };
       if (ctl) opcoes.signal = ctl.signal;
-      fetch(SB + "/functions/v1/cota-pagar", opcoes).then(function (r) {
+      PRONTO.then(function () { return fetch(SB + "/functions/v1/cota-pagar", opcoes); }).then(function (r) {
         status = r.status;
         return r.json().catch(function () { return {}; });
       }).then(function (d) {
@@ -1232,7 +1244,7 @@
       cjPagar.hidden = true; cjManual.hidden = false;
       cabecalhoCota(c);
       $("#cj-nome").textContent = r.nome;
-      cjForm.reset(); cjForm.hidden = true; aviso(cjForm, "", "");
+      cjForm.reset(); cjForm.hidden = false; aviso(cjForm, "", "");
       Array.prototype.forEach.call(cjForm.querySelectorAll("input, textarea, button"), function (x) { x.disabled = false; });
       $("#cj-qr").textContent = ""; $("#cj-copiar").disabled = false;
       vlPreparar(c); renderValor();
@@ -1351,7 +1363,7 @@
 
     /* contador de visitas: só números, sem nome, IP ou localização */
     function registrarVisita() {
-      return; /* emergencia: sem contador de visitas */
+      if (modoPrevia) return; /* prévia do painel não conta como visita */
       try { if (new URLSearchParams(location.search).has("teste")) return; } catch (e) {}
       function novoId() {
         if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -1370,11 +1382,11 @@
       var disp = tablet ? "tablet" : (/Mobi|iPhone|iPod|Android/i.test(ua) ? "celular" : "computador");
       var origem = null;
       try { if (document.referrer) { var h = new URL(document.referrer).hostname; if (h && h !== location.hostname) origem = h.slice(0, 100); } } catch (e) {}
-      fetch(SB + "/rest/v1/visitas", {
+      PRONTO.then(function () { return fetch(SB + "/rest/v1/visitas", {
         method: "POST", keepalive: true,
         headers: { apikey: KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify({ visitante: id, dispositivo: disp, origem: origem, pagina: (location.pathname || "/").slice(0, 100) })
-      }).catch(function () {});
+      }); }).catch(function () {});
     }
     function depois() {
       if (window.requestIdleCallback) window.requestIdleCallback(registrarVisita, { timeout: 4000 });
